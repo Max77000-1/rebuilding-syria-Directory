@@ -4,8 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flipbook</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+<link rel="preload" as="image" type="image/webp" fetchpriority="high"
+  href="pages/001-1600.webp?v=41e787dd" imagesrcset="pages/001-900.webp?v=41e787dd 900w, pages/001-1600.webp?v=41e787dd 1600w" imagesizes="48vw">
+<script src="vendor/page-flip-2.0.7.js"></script>
 <style>
   html, body { margin:0; padding:0; }
   body {
@@ -142,87 +143,119 @@
 </div>
 
 <script>
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+// Written by tools/digital-brochure/export_reader.py together with pages/ and Report.pdf
+const BOOK = {"pages": 80, "ratio": 1.0, "v": "41e787dd"};
 
-const params = new URLSearchParams(window.location.search);
-const PDF_URL = params.get("pdf") || "report.pdf";
+const PDF_URL = new URLSearchParams(window.location.search).get("pdf") || "Report.pdf";
 
-// Rendering quality — higher = sharper but heavier
-const RENDER_SCALE = 2;
-// Pages rendered before the book appears; the rest fill in afterwards
-const FIRST_PAGES = 3;
-const JPEG_QUALITY = 0.92;
+// How many pages to keep loaded around the open one
+const AHEAD = 8, BEHIND = 3;
 
 let pageFlip;
 
+// Report.pdf is served as ready-made page images
+const openImages = () => ({
+  total: BOOK.pages,
+  ratio: BOOK.ratio,
+  draw: (i, pageEl) => new Promise((resolve, reject) => {
+    const src = (w) => `pages/${String(i).padStart(3, "0")}-${w}.webp?v=${BOOK.v}`;
+    const img = document.createElement("img");
+    img.alt = "";
+    img.onload = resolve;
+    img.onerror = () => { img.remove(); reject(new Error("page " + i)); };
+    img.sizes = "48vw";
+    img.srcset = `${src(900)} 900w, ${src(1600)} 1600w`;
+    img.src = src(1600);
+    pageEl.appendChild(img);
+  }),
+});
+
+// Any other ?pdf= is drawn in the browser, page by page
+const openPdf = async (url) => {
+  const cdn = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  await new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = cdn + "pdf.min.js";
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("pdf.js"));
+    document.head.appendChild(s);
+  });
+  pdfjsLib.GlobalWorkerOptions.workerSrc = cdn + "pdf.worker.min.js";
+  const pdf = await pdfjsLib.getDocument(url).promise;
+  const vp1 = (await pdf.getPage(1)).getViewport({ scale: 1 });
+  return {
+    total: pdf.numPages,
+    ratio: vp1.width / vp1.height,
+    draw: async (i, pageEl) => {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 2 });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+      const img = document.createElement("img");
+      img.src = canvas.toDataURL("image/jpeg", 0.92);
+      pageEl.appendChild(img);
+
+      // Extract hyperlink annotations and overlay them as transparent <a> tags
+      const vpNat = page.getViewport({ scale: 1 });
+      const linksEl = document.createElement("div");
+      linksEl.className = "links";
+      for (const a of await page.getAnnotations()) {
+        if (a.subtype !== "Link" || !a.url) continue;
+        const [x1, y1, x2, y2] = a.rect;
+        const link = document.createElement("a");
+        link.href = a.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.title = a.url;
+        link.style.cssText =
+          `left:${(x1 / vpNat.width) * 100}%;top:${((vpNat.height - y2) / vpNat.height) * 100}%;` +
+          `width:${((x2 - x1) / vpNat.width) * 100}%;height:${((y2 - y1) / vpNat.height) * 100}%;`;
+        linksEl.appendChild(link);
+      }
+      pageEl.appendChild(linksEl);
+    },
+  };
+};
+
 (async () => {
   try {
-    const pdf = await pdfjsLib.getDocument(PDF_URL).promise;
+    const book = PDF_URL.toLowerCase() === "report.pdf" ? openImages() : await openPdf(PDF_URL);
+    const { total, ratio } = book;
     const pagesSrc = document.getElementById("pages-src");
 
-    const firstPage = await pdf.getPage(1);
-    const vp1 = firstPage.getViewport({ scale: 1 });
-    const ratio = vp1.width / vp1.height;
-
-    // Empty placeholders first, so the book can open before every page is drawn
+    // Empty pages first, so the book opens before its pages are loaded
     const pageEls = [];
-    for (let i = 1; i <= pdf.numPages; i++) {
+    for (let i = 1; i <= total; i++) {
       const pageEl = document.createElement("div");
       pageEl.className = "page";
       pagesSrc.appendChild(pageEl);
       pageEls.push(pageEl);
     }
 
-    const renderPage = async (i) => {
-      const pageEl = pageEls[i - 1];
-      const page = await pdf.getPage(i);
-      const viewport = page.getViewport({ scale: RENDER_SCALE });
-      const canvas = document.createElement("canvas");
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      await page.render({
-        canvasContext: canvas.getContext("2d"),
-        viewport
-      }).promise;
-
-      const img = document.createElement("img");
-      img.src = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
-      pageEl.appendChild(img);
-
-      // Extract hyperlink annotations and overlay them as transparent <a> tags
-      const vpNat = page.getViewport({ scale: 1 });
-      const anns = await page.getAnnotations();
-      const linksEl = document.createElement("div");
-      linksEl.className = "links";
-
-      for (const a of anns) {
-        if (a.subtype !== "Link") continue;
-        const url = a.url || a.unsafeUrl;
-        if (!url) continue;
-        const [x1, y1, x2, y2] = a.rect;
-        const left   = (x1 / vpNat.width) * 100;
-        const top    = ((vpNat.height - y2) / vpNat.height) * 100;
-        const width  = ((x2 - x1) / vpNat.width) * 100;
-        const height = ((y2 - y1) / vpNat.height) * 100;
-
-        const link = document.createElement("a");
-        link.href = url;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.title = url;
-        link.style.cssText =
-          `left:${left}%;top:${top}%;width:${width}%;height:${height}%;`;
-        linksEl.appendChild(link);
+    const drawn = new Map();
+    const draw = (i) => {
+      if (!drawn.has(i)) {
+        drawn.set(i, book.draw(i, pageEls[i - 1]).catch((err) => {
+          drawn.delete(i); // tried again on the next flip
+          console.error(err);
+        }));
       }
-      pageEl.appendChild(linksEl);
+      return drawn.get(i);
+    };
+    const drawAround = async () => {
+      const here = pageFlip.getCurrentPageIndex() + 1;
+      const near = [];
+      for (let i = here; i <= Math.min(total, here + AHEAD); i++) near.push(i);
+      for (let i = here - 1; i >= Math.max(1, here - BEHIND); i--) near.push(i);
+      // Two at a time, nearest first
+      for (let k = 0; k < near.length; k += 2) {
+        await Promise.all(near.slice(k, k + 2).map(draw));
+      }
     };
 
-    const pending = new Set(pageEls.map((_, k) => k + 1));
-    for (let i = 1; i <= Math.min(FIRST_PAGES, pdf.numPages); i++) {
-      pending.delete(i);
-      await renderPage(i);
-    }
+    await draw(1);
 
     document.getElementById("loading").style.display = "none";
     document.getElementById("ctrls").style.display = "flex";
@@ -300,23 +333,14 @@ let pageFlip;
     });
 
     const updateCounter = () => {
-      const total = pdf.numPages;
       const current = pageFlip.getCurrentPageIndex() + 1;
       document.getElementById("counter").textContent = current + " / " + total;
     };
     pageFlip.on("flip", updateCounter);
     updateCounter();
 
-    // Fill the remaining pages, always the one nearest to the reader first.
-    // A page that fails stays blank and does not stop the others.
-    while (pending.size) {
-      const here = pageFlip.getCurrentPageIndex() + 1;
-      const next = [...pending].reduce((a, b) =>
-        Math.abs(b - here) < Math.abs(a - here) ? b : a);
-      pending.delete(next);
-      try { await renderPage(next); }
-      catch (err) { console.error("page " + next, err); }
-    }
+    pageFlip.on("flip", drawAround);
+    drawAround();
 
   } catch (err) {
     document.getElementById("loading").innerHTML =
