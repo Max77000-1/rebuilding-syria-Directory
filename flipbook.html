@@ -1,152 +1,175 @@
 <!DOCTYPE html>
-<html>
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Flipbook</title>
+<title>Active Companies in Syria | Rebuilding Syria Platform</title>
 <link rel="preload" as="image" type="image/webp" fetchpriority="high"
-  href="pages/001-1600.webp?v=41e787dd" imagesrcset="pages/001-900.webp?v=41e787dd 900w, pages/001-1600.webp?v=41e787dd 1600w" imagesizes="48vw">
+  href="pages/001-1600.webp?v=8e62bc92" imagesrcset="pages/001-900.webp?v=8e62bc92 900w, pages/001-1600.webp?v=8e62bc92 1600w" imagesizes="(max-width: 640px) 96vw, (max-aspect-ratio: 1/1) 96vw, 48vw">
 <script src="vendor/page-flip-2.0.7.js"></script>
 <style>
-  html, body { margin:0; padding:0; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; padding:0; height:100%; }
   body {
     background:#2E5077;
-    display:flex; flex-direction:column; justify-content:center; align-items:center;
-    width:100vw; height:88vh;
-    font-family:sans-serif;
-    padding:4vh 4vw; box-sizing:border-box;
+    display:flex; flex-direction:column;
+    font-family:system-ui, sans-serif;
     overflow:hidden;
   }
-  #flipbook {
-    /* Starts flex:1 — JS will lock it to the exact book height after init */
-    flex:1; width:100%;
-    overflow:hidden;
-    position:relative;
-    clip-path: inset(0 0 0 0);
-  }
 
-  /* Kill white page backgrounds */
-  .stf__parent,
-  .stf__wrapper,
-  .stf__block,
-  .stf__item { background: transparent !important; }
-
-  /* Clip flip animation at the BOOK boundary — prevents bleeding on all devices */
-  .stf__parent {
-    clip-path: inset(0 0 0 0) !important;
-    overflow: hidden !important;
+  /* The stage takes all the height the controls leave; JS sizes the book inside it */
+  #stage {
+    flex:1; min-height:0;
+    display:flex; align-items:center; justify-content:center;
   }
+  /* Slides half a page sideways so a closed book sits in the middle */
+  #flipbook { flex:none; transition:transform .7s ease; }
+  body.opening #flipbook { visibility:hidden; }
 
-  /* Spine shadow (desktop only) */
-  #spine-shadow {
-    position:absolute;
-    top:0; bottom:0;
-    left:calc(50% - 10px);
-    width:20px;
-    background: linear-gradient(to right,
-      transparent 0%,
-      rgba(0,0,0,0.10) 35%,
-      rgba(0,0,0,0.18) 50%,
-      rgba(0,0,0,0.10) 65%,
-      transparent 100%
-    );
-    pointer-events:none;
-    z-index:10;
-  }
+  /* Gentler perspective, so the turning cover stays inside the frame */
+  #flipbook .stf__block { perspective:6000px; }
 
-  /* Mobile: tighter padding, no spine shadow */
-  @media (max-width: 768px) {
-    body { padding: 2vh 2vw; }
-    .controls { margin-top: 10px; }
-    .controls button { width: 38px; height: 38px; }
-    #spine-shadow { display: none !important; }
-  }
-
-  /* Our own page element */
-  .page {
-    width:100%; height:100%;
-    position:relative;
-    background:transparent;
-    overflow:hidden;
-  }
+  /* Never set position on .page: page-flip places every page itself */
+  .page { background:#fff; overflow:hidden; box-shadow:0 2px 18px rgba(0,0,0,.16); }
   .page:empty { background:#f5f4f0; }
   .page img {
-    width:100%; height:100%;
-    display:block;
-    user-select:none;
-    -webkit-user-drag:none;
+    width:100%; height:100%; display:block;
+    user-select:none; -webkit-user-drag:none; pointer-events:none;
   }
+  /* Soft fold along the spine, part of the page so it turns with it */
+  .page::after {
+    content:""; position:absolute; top:0; bottom:0; width:7%;
+    pointer-events:none;
+  }
+  .page.--left::after  { right:0; background:linear-gradient(to left,  rgba(20,35,55,.20), rgba(20,35,55,.05) 45%, transparent); }
+  .page.--right::after { left:0;  background:linear-gradient(to right, rgba(20,35,55,.20), rgba(20,35,55,.05) 45%, transparent); }
+  body.single .page::after { display:none; }
+  /* The library's cover shadows fall on the empty side of the table */
+  .stf__hardShadow, .stf__hardInnerShadow { display:none !important; }
+
   .page .links { position:absolute; inset:0; pointer-events:none; }
-  .page .links a {
-    position:absolute;
-    display:block;
-    pointer-events:auto;
-    /* keep invisible but hoverable */
-    background: transparent;
+  .page .links a { position:absolute; display:block; pointer-events:auto; }
+  .page .qr-link {
+    position:absolute; left:1.2%; top:1.4%; width:13.4%; height:13.4%;
+    border-radius:4px; transition:box-shadow .15s;
   }
-  .page .links a:hover { background: rgba(77,161,169,0.15); }
+  .page .qr-link:hover, .page .qr-link:focus-visible { box-shadow:0 0 0 3px #4DA1A9; outline:none; }
 
   .controls {
-    margin-top:18px;
-    display:flex; gap:14px; align-items:center;
-    flex-shrink:0;
-    position:relative; z-index:10;
+    flex:none;
+    display:flex; gap:12px; align-items:center; justify-content:center;
+    padding:0 12px 16px;
+    position:relative; z-index:20;
   }
-  .controls button {
+  .controls button, #zoomClose {
     background:#4DA1A9; color:#fff; border:0;
     width:44px; height:44px; border-radius:50%;
-    cursor:pointer;
+    cursor:pointer; padding:0; flex:none;
     display:flex; align-items:center; justify-content:center;
-    transition: background 0.2s, transform 0.1s;
-    padding:0;
+    transition:background .2s, transform .1s, opacity .2s;
   }
-  .controls button:hover { background:#99C5CB; }
-  .controls button:active { transform: scale(0.95); }
-  .controls button svg { width:18px; height:18px; fill:#fff; }
-  #counter { color:#fff; font-size:14px; min-width:60px; text-align:center; }
+  .controls button.quiet { background:rgba(255,255,255,.14); }
+  @media (hover:hover) { .controls button:hover, #zoomClose:hover { background:#99C5CB; } }
+  .controls button:active { transform:scale(.95); }
+  .controls button:focus-visible, #zoomClose:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+  .controls button:disabled { opacity:.35; cursor:default; background:#4DA1A9; }
+  .controls svg, #zoomClose svg {
+    width:20px; height:20px; fill:none; stroke:#fff; stroke-width:2.2;
+    stroke-linecap:round; stroke-linejoin:round;
+  }
+  #counter { color:#fff; font-size:14px; min-width:84px; text-align:center; font-variant-numeric:tabular-nums; }
+  #seek { -webkit-appearance:none; appearance:none; background:none; width:min(26vw, 300px); height:28px; margin:0; cursor:pointer; }
+  #seek::-webkit-slider-runnable-track { height:4px; border-radius:2px; background:rgba(255,255,255,.28); }
+  #seek::-moz-range-track { height:4px; border-radius:2px; background:rgba(255,255,255,.28); }
+  #seek::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; margin-top:-6px; border-radius:50%; background:#fff; }
+  #seek::-moz-range-thumb { width:16px; height:16px; border:0; border-radius:50%; background:#fff; }
+  #seek:focus-visible { outline:2px solid #fff; border-radius:6px; }
 
-  /* Loading spinner: fixed centre — independent of flexbox layout */
+  #toc {
+    position:absolute; bottom:100%; left:50%; transform:translateX(-50%);
+    margin-bottom:12px; padding:8px;
+    width:min(340px, calc(100vw - 24px));
+    background:#fff; border-radius:12px; box-shadow:0 10px 34px rgba(0,0,0,.3);
+  }
+  #toc[hidden] { display:none; }
+  .controls #toc button {
+    width:100%; height:auto; min-height:44px; padding:8px 12px; border-radius:8px;
+    background:none; color:#2E5077; font:inherit; font-size:15px; text-align:left;
+    justify-content:space-between; gap:12px;
+  }
+  .controls #toc button:hover, .controls #toc button:focus-visible { background:#E5E9ED; outline:none; }
+  #toc span { color:#5A7492; font-size:13px; }
+
+  /* Zoom: the open pages, large, moved by scrolling or dragging */
+  #zoom { position:fixed; inset:0; z-index:50; background:#2E5077; overflow:auto; cursor:grab; }
+  #zoom[hidden] { display:none; }
+  #zoom.drag { cursor:grabbing; }
+  #sheet { display:flex; width:max-content; margin:auto; }
+  #sheet img { display:block; width:max(78vw, 900px); user-select:none; -webkit-user-drag:none; }
+  body.single #sheet img { width:230vw; }
+  #zoomClose { position:fixed; top:14px; right:14px; z-index:60; box-shadow:0 2px 12px rgba(0,0,0,.3); }
+  #zoomClose[hidden] { display:none; }
+
+  @media (max-width:640px) {
+    .controls { gap:8px; padding-bottom:12px; }
+    #seek { display:none; }
+    #counter { min-width:64px; }
+  }
+
   #loading {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    z-index: 100;
-    pointer-events: none;
+    position:fixed; inset:0; z-index:100; pointer-events:none;
+    display:flex; align-items:center; justify-content:center; color:#fff;
   }
   .spinner {
-    width:48px; height:48px;
-    border:4px solid rgba(255,255,255,0.2);
-    border-top-color:#99C5CB;
-    border-radius:50%;
-    animation: spin 0.9s linear infinite;
+    width:48px; height:48px; border-radius:50%;
+    border:4px solid rgba(255,255,255,.2); border-top-color:#99C5CB;
+    animation:spin .9s linear infinite;
   }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce) { #flipbook { transition:none; } }
 </style>
 </head>
-<body>
+<body class="opening">
 
 <div id="loading"><div class="spinner"></div></div>
-<div id="flipbook"></div>
+<div id="stage"><div id="flipbook"></div></div>
 <div id="pages-src" style="display:none"></div>
 
 <div class="controls" style="display:none" id="ctrls">
-  <button id="rightBtn" type="button" aria-label="السابق">
-    <svg viewBox="0 0 24 24"><path d="M8.5 5l7 7-7 7V5z"/></svg>
+  <div id="toc" hidden></div>
+  <button id="tocBtn" class="quiet" type="button" aria-label="Contents" title="Contents" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
   </button>
-  <span id="counter"></span>
-  <button id="leftBtn" type="button" aria-label="التالي">
-    <svg viewBox="0 0 24 24"><path d="M15.5 19l-7-7 7-7v14z"/></svg>
+  <button id="prevBtn" type="button" aria-label="Previous page" title="Previous page">
+    <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <input id="seek" type="range" min="1" value="1" aria-label="Go to page">
+  <span id="counter" aria-live="polite"></span>
+  <button id="nextBtn" type="button" aria-label="Next page" title="Next page">
+    <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+  </button>
+  <button id="zoomBtn" class="quiet" type="button" aria-label="Zoom in" title="Zoom in">
+    <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 8v5M8 10.5h5"/></svg>
+  </button>
+  <button id="fullBtn" class="quiet" type="button" aria-label="Full screen" title="Full screen" hidden style="display:none">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
   </button>
 </div>
 
+<div id="zoom" hidden tabindex="-1"><div id="sheet"></div></div>
+<button id="zoomClose" type="button" aria-label="Close zoom" title="Close zoom" hidden>
+  <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+</button>
+
 <script>
 // Written by tools/digital-brochure/export_reader.py together with pages/ and Report.pdf
-const BOOK = {"pages": 80, "ratio": 1.0, "v": "41e787dd"};
+const BOOK = {"pages": 80, "ratio": 1.0, "v": "8e62bc92", "sections": [[6, "Building Materials, Finishes & Industry"], [24, "Contracting, Construction & Restoration"], [40, "Real Estate & Infrastructure"], [56, "Energy & Electricity"], [68, "Technology, Consulting & Investment"]], "links": {"8": "https://www.rebuilding-syria.com/companies/akgun-metal-yapi", "9": "https://www.rebuilding-syria.com/companies/alghafari-wood-industries", "10": "https://www.rebuilding-syria.com/companies/al-haitham-makki-cladding-company", "11": "https://www.rebuilding-syria.com/companies/alajam", "12": "https://www.rebuilding-syria.com/companies/arkan-ceramics", "13": "https://www.rebuilding-syria.com/companies/b2r", "14": "https://www.rebuilding-syria.com/companies/hakmeh-industrial-services", "15": "https://www.rebuilding-syria.com/companies/joinery-works-industries", "16": "https://www.rebuilding-syria.com/companies/kula-plastik", "17": "https://www.rebuilding-syria.com/companies/qasr-al-raed-company", "18": "https://www.rebuilding-syria.com/companies/sophia-s", "19": "https://www.rebuilding-syria.com/companies/spaces-dimensions", "20": "https://www.rebuilding-syria.com/companies/tri-spec", "21": "https://www.rebuilding-syria.com/companies/united-insulations", "22": "https://www.rebuilding-syria.com/companies/universal-group-for-chemicals-ugc", "26": "https://www.rebuilding-syria.com/companies/sada-trading-construction-llc", "28": "https://www.rebuilding-syria.com/companies/dorce-prefabricated-building-and-construction-ind-tr-incc", "29": "https://www.rebuilding-syria.com/companies/emranalsham", "30": "https://www.rebuilding-syria.com/companies/engineering-knowledge-group", "31": "https://www.rebuilding-syria.com/companies/esfa-restorasyon", "32": "https://www.rebuilding-syria.com/companies/inshaa", "33": "https://www.rebuilding-syria.com/companies/kpm-kayanat-project-management", "34": "https://www.rebuilding-syria.com/companies/marmar-group", "35": "https://www.rebuilding-syria.com/companies/mdk", "36": "https://www.rebuilding-syria.com/companies/omsa-construction-llc", "37": "https://www.rebuilding-syria.com/companies/re-heritage", "38": "https://www.rebuilding-syria.com/companies/scale-electro-mechanical", "39": "https://www.rebuilding-syria.com/companies/tamimi-peb", "42": "https://www.rebuilding-syria.com/companies/construction-directions-company", "44": "https://www.rebuilding-syria.com/companies/construction-directions-company", "46": "https://www.rebuilding-syria.com/companies/hilbash-investment-llc", "48": "https://www.rebuilding-syria.com/companies/hilbash-investment-llc", "50": "https://www.rebuilding-syria.com/companies/abyat-realstate", "51": "https://www.rebuilding-syria.com/companies/aiecon-consulting-engineering", "52": "https://www.rebuilding-syria.com/companies/dar-al-omran", "53": "https://www.rebuilding-syria.com/companies/salem-balhamer-group", "54": "https://www.rebuilding-syria.com/companies/traboulse", "55": "https://www.rebuilding-syria.com/companies/zamzam-real-estate", "58": "https://www.rebuilding-syria.com/companies/liban-cables", "60": "https://www.rebuilding-syria.com/companies/affinity-power-control", "61": "https://www.rebuilding-syria.com/companies/atmatec-power-and-automation-services", "62": "https://www.rebuilding-syria.com/companies/enjaz", "63": "https://www.rebuilding-syria.com/companies/felicity-solar", "64": "https://www.rebuilding-syria.com/companies/h-hamshow-co", "65": "https://www.rebuilding-syria.com/companies/nour-electrical", "66": "https://www.rebuilding-syria.com/companies/riyadh-cables-group", "67": "https://www.rebuilding-syria.com/companies/tugran-enerji-sanayi-ve-ticaret-a", "70": "https://www.rebuilding-syria.com/companies/greenway-environmental-consultancy", "72": "https://www.rebuilding-syria.com/companies/greenway-environmental-consultancy", "74": "https://www.rebuilding-syria.com/companies/bridgestone-advisory", "75": "https://www.rebuilding-syria.com/companies/matrix", "76": "https://www.rebuilding-syria.com/companies/oasis-enterprises", "77": "https://www.rebuilding-syria.com/companies/securityzone"}, "blank": [2, 7, 25, 41, 57, 69]};
 
 const PDF_URL = new URLSearchParams(window.location.search).get("pdf") || "Report.pdf";
+
+// One page on phones and tall screens, two elsewhere. Same condition as imagesizes above.
+const single = window.matchMedia("(max-width: 640px), (max-aspect-ratio: 1/1)");
+const SIZES = "(max-width: 640px) 96vw, (max-aspect-ratio: 1/1) 96vw, 48vw";
 
 // How many pages to keep loaded around the open one
 const AHEAD = 8, BEHIND = 3;
@@ -157,16 +180,30 @@ let pageFlip;
 const openImages = () => ({
   total: BOOK.pages,
   ratio: BOOK.ratio,
+  blank: BOOK.blank,
   draw: (i, pageEl) => new Promise((resolve, reject) => {
     const src = (w) => `pages/${String(i).padStart(3, "0")}-${w}.webp?v=${BOOK.v}`;
     const img = document.createElement("img");
     img.alt = "";
     img.onload = resolve;
     img.onerror = () => { img.remove(); reject(new Error("page " + i)); };
-    img.sizes = "48vw";
+    img.sizes = SIZES;
     img.srcset = `${src(900)} 900w, ${src(1600)} 1600w`;
     img.src = src(1600);
     pageEl.appendChild(img);
+
+    // The printed QR code is also a link, for people already on their phone
+    const url = (BOOK.links || {})[i];
+    if (url) {
+      const a = document.createElement("a");
+      a.className = "qr-link";
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.title = "Open company profile";
+      a.setAttribute("aria-label", "Open company profile");
+      pageEl.appendChild(a);
+    }
   }),
 });
 
@@ -219,18 +256,19 @@ const openPdf = async (url) => {
   };
 };
 
+const $ = (id) => document.getElementById(id);
+
 (async () => {
   try {
     const book = PDF_URL.toLowerCase() === "report.pdf" ? openImages() : await openPdf(PDF_URL);
     const { total, ratio } = book;
-    const pagesSrc = document.getElementById("pages-src");
 
     // Empty pages first, so the book opens before its pages are loaded
     const pageEls = [];
     for (let i = 1; i <= total; i++) {
       const pageEl = document.createElement("div");
       pageEl.className = "page";
-      pagesSrc.appendChild(pageEl);
+      $("pages-src").appendChild(pageEl);
       pageEls.push(pageEl);
     }
 
@@ -244,11 +282,27 @@ const openPdf = async (url) => {
       }
       return drawn.get(i);
     };
+    // The page numbers bound into the book right now. One page at a time, a blank page
+    // or half a picture says nothing, so those are left out.
+    const blank = new Set(book.blank || []);
+    const everyPage = pageEls.map((_, k) => k + 1);
+    const pagesFor = (one) => (one ? everyPage.filter((i) => !blank.has(i)) : everyPage);
+    let order = pagesFor(single.matches);
+    let isSingle = single.matches;
+
+    // The page numbers seen together with page i
+    const spread = (i) => {
+      if (isSingle || i === 1) return [i];
+      const left = i % 2 ? i - 1 : i;
+      return left < total ? [left, left + 1] : [left];
+    };
+    const here = () => order[pageFlip.getCurrentPageIndex()] || 1;
+    // Where page i is in the book; a left-out page counts as the one before it
+    const indexOf = (i) => order.reduce((best, n, k) => (n <= i ? k : best), 0);
     const drawAround = async () => {
-      const here = pageFlip.getCurrentPageIndex() + 1;
-      const near = [];
-      for (let i = here; i <= Math.min(total, here + AHEAD); i++) near.push(i);
-      for (let i = here - 1; i >= Math.max(1, here - BEHIND); i--) near.push(i);
+      const at = here(), near = [];
+      for (let i = at; i <= Math.min(total, at + AHEAD); i++) near.push(i);
+      for (let i = at - 1; i >= Math.max(1, at - BEHIND); i--) near.push(i);
       // Two at a time, nearest first
       for (let k = 0; k < near.length; k += 2) {
         await Promise.all(near.slice(k, k + 2).map(draw));
@@ -256,95 +310,192 @@ const openPdf = async (url) => {
     };
 
     await draw(1);
+    $("loading").style.display = "none";
+    $("ctrls").style.display = "flex";
 
-    document.getElementById("loading").style.display = "none";
-    document.getElementById("ctrls").style.display = "flex";
-
-    pageFlip = new St.PageFlip(document.getElementById("flipbook"), {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pageFlip = new St.PageFlip($("flipbook"), {
       width: Math.round(600 * ratio),
       height: 600,
       size: "stretch",
-      minWidth: 150, maxWidth: 2000,
-      minHeight: 200, maxHeight: 1500,
+      minWidth: 1, maxWidth: 4000,
+      minHeight: 1, maxHeight: 4000,
       showCover: true,
-      usePortrait: false,       // Always show 2 pages side by side on all devices
-      mobileScrollSupport: false, // Capture touch for flipping, not scrolling
-      useMouseEvents: true,
+      usePortrait: true,
+      mobileScrollSupport: true,  // a vertical swipe still scrolls the site
+      maxShadowOpacity: 0.3,
+      flippingTime: reduced ? 1 : 750,
     });
 
-    pageFlip.loadFromHTML(pagesSrc.querySelectorAll(".page"));
-
-    // --- Fit #flipbook to the exact rendered book size ---
-    // Also injects spine shadow — but ONLY once the book has a real height.
-    const addSpine = () => {
-      const parent = document.querySelector(".stf__parent");
-      if (!parent || document.getElementById("spine-shadow")) return;
-      parent.style.position = "relative";
-      const s = document.createElement("div");
-      s.id = "spine-shadow";
-      parent.appendChild(s);
-    };
-
-    const fitFlipbook = () => {
-      const parent = document.querySelector(".stf__parent");
-      const el = document.getElementById("flipbook");
-      if (!parent || !el) return false;
-      const h = parent.offsetHeight;
-      if (h > 50) {
-        el.style.flex      = "0 0 " + h + "px";
-        el.style.height    = h + "px";
-        el.style.maxHeight = h + "px";
-        addSpine(); // spine appears only when the book is fully rendered
-        return true;
-      }
-      return false;
-    };
-
-    // Retry fit until .stf__parent has a real height (mobile can be slower)
-    let _fitAttempts = 0;
-    const tryFit = () => {
-      if (!fitFlipbook() && _fitAttempts++ < 15) {
-        setTimeout(tryFit, 80);
+    const layout = () => {
+      const one = isSingle = single.matches;
+      document.body.classList.toggle("single", one);
+      const stage = $("stage");
+      const w = stage.clientWidth - (one ? 20 : 48);
+      const h = stage.clientHeight - (one ? 24 : 56);
+      const pageW = Math.floor(Math.min(one ? w : w / 2, h * ratio));
+      $("flipbook").style.width = (one ? pageW : pageW * 2) + "px";
+      // page-flip shows one page when the book is narrower than two minimum pages
+      pageFlip.getSettings().minWidth = one ? pageW : 1;
+      if (!pageFlip.getRender()) return;
+      const wanted = pagesFor(one);
+      if (wanted.length !== order.length) {
+        const at = here();
+        order = wanted;
+        pageFlip.updateFromHtml(order.map((i) => pageEls[i - 1]));
+        pageFlip.update();
+        pageFlip.turnToPage(indexOf(at));
+      } else {
+        pageFlip.update();
       }
     };
-    requestAnimationFrame(tryFit);
 
-    // Re-fit on window resize (debounced)
-    let _resizeTimer;
-    window.addEventListener("resize", () => {
-      clearTimeout(_resizeTimer);
-      _resizeTimer = setTimeout(() => requestAnimationFrame(fitFlipbook), 150);
-    });
-
-    // Right arrow = previous (RTL); Left arrow = next
-    document.getElementById("rightBtn").addEventListener("click", (e) => {
-      e.preventDefault();
-      pageFlip.flipPrev();
-    });
-    document.getElementById("leftBtn").addEventListener("click", (e) => {
-      e.preventDefault();
-      pageFlip.flipNext();
-    });
-
-    // Keyboard navigation
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowRight") pageFlip.flipPrev();
-      else if (e.key === "ArrowLeft") pageFlip.flipNext();
-    });
-
-    const updateCounter = () => {
-      const current = pageFlip.getCurrentPageIndex() + 1;
-      document.getElementById("counter").textContent = current + " / " + total;
+    // A closed book has one page on one side: move that page to the middle
+    const centre = (i) => {
+      let x = 0;
+      if (!isSingle && i <= 1) x = -25;
+      else if (!isSingle && i >= total && total % 2 === 0) x = 25;
+      $("flipbook").style.transform = x ? `translateX(${x}%)` : "";
     };
-    pageFlip.on("flip", updateCounter);
-    updateCounter();
 
-    pageFlip.on("flip", drawAround);
+    const refresh = () => {
+      const at = here(), pages = spread(at);
+      $("counter").textContent = `${pages.join("–")} / ${total}`;
+      $("seek").value = at;
+      $("prevBtn").disabled = pages[0] === 1;
+      $("nextBtn").disabled = pages[pages.length - 1] === total;
+      centre(at);
+    };
+
+    layout();
+    pageFlip.loadFromHTML(order.map((i) => pageEls[i - 1]));
+    // A swipe turns the page however slow it is. With the default 250 ms limit, a slower
+    // one springs back or turns the wrong way.
+    pageFlip.getUI().swipeTimeout = 1e9;
+    layout();
+    refresh();
+    document.body.classList.remove("opening");
+
+    pageFlip.on("flip", () => { refresh(); drawAround(); });
+    pageFlip.on("changeOrientation", () => refresh());
+    pageFlip.on("changeState", (e) => {
+      if (e.data === "read") return centre(here());
+      if (e.data !== "flipping") return;
+      // Start sliding with the cover, not after it
+      const calc = pageFlip.getFlipController().calc;
+      const back = calc && calc.getDirection() === 1;
+      const at = spread(here());
+      if (back) centre(at[0] <= 2 ? 1 : 2);
+      else centre(at[at.length - 1] >= total - 1 ? total : 2);
+    });
     drawAround();
 
+    let resizeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { layout(); refresh(); }, 120);
+    });
+
+    const next = () => pageFlip.flipNext("bottom");
+    const prev = () => pageFlip.flipPrev("bottom");
+    let going = 0;
+    const goTo = async (i) => {
+      i = Math.max(1, Math.min(total, i));
+      i = order[indexOf(i)];
+      if (going === i) return;
+      if (spread(here()).includes(i)) return refresh();
+      going = i;
+      // Turn to a loaded page, but do not wait long on a slow line
+      await Promise.race([Promise.all(spread(i).map(draw)), new Promise((r) => setTimeout(r, 1500))]);
+      if (going !== i) return; // another page was asked for meanwhile
+      pageFlip.flip(indexOf(i), "bottom");
+      setTimeout(() => { if (going === i) going = 0; }, 900);
+    };
+
+    $("nextBtn").addEventListener("click", next);
+    $("prevBtn").addEventListener("click", prev);
+    $("seek").max = total;
+    $("seek").addEventListener("input", (e) => {
+      $("counter").textContent = `${spread(+e.target.value).join("–")} / ${total}`;
+    });
+    $("seek").addEventListener("change", (e) => goTo(+e.target.value));
+
+    // Contents
+    const toc = $("toc");
+    const showToc = (on) => {
+      toc.hidden = !on;
+      $("tocBtn").setAttribute("aria-expanded", on);
+    };
+    const usesBook = PDF_URL.toLowerCase() === "report.pdf";
+    const sections = (usesBook && BOOK.sections) || [];
+    if (!sections.length) $("tocBtn").style.display = "none";
+    for (const [page, name] of [[1, "Cover"], ...sections]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      const num = document.createElement("span");
+      num.textContent = page;
+      b.append(name, num);
+      b.addEventListener("click", () => { showToc(false); goTo(page); });
+      toc.appendChild(b);
+    }
+    $("tocBtn").addEventListener("click", () => showToc(toc.hidden));
+    document.addEventListener("pointerdown", (e) => {
+      if (!toc.hidden && !toc.contains(e.target) && !$("tocBtn").contains(e.target)) showToc(false);
+    });
+
+    // Zoom
+    const zoom = $("zoom");
+    const showZoom = (on) => {
+      zoom.hidden = $("zoomClose").hidden = !on;
+      if (!on) { $("zoomBtn").focus({ preventScroll: true }); return; }
+      $("sheet").replaceChildren(...spread(here()).map((i) => {
+        const img = document.createElement("img");
+        const src = pageEls[i - 1].querySelector("img");
+        if (src) img.src = src.src; // the largest size
+        img.alt = "";
+        img.draggable = false;
+        return img;
+      }));
+      zoom.scrollTo(0, 0);
+      zoom.focus({ preventScroll: true });
+    };
+    $("zoomBtn").addEventListener("click", () => showZoom(true));
+    $("zoomClose").addEventListener("click", () => showZoom(false));
+    let grab = null;
+    zoom.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse") return; // touch scrolls by itself
+      grab = { x: e.clientX + zoom.scrollLeft, y: e.clientY + zoom.scrollTop };
+      zoom.classList.add("drag");
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (grab) zoom.scrollTo(grab.x - e.clientX, grab.y - e.clientY);
+    });
+    window.addEventListener("pointerup", () => { grab = null; zoom.classList.remove("drag"); });
+
+    // Full screen, only where the browser and the embedding page allow it
+    if (document.fullscreenEnabled) {
+      $("fullBtn").hidden = false;
+      $("fullBtn").style.display = "";
+      $("fullBtn").addEventListener("click", () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(console.error);
+      });
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { showToc(false); if (!zoom.hidden) showZoom(false); return; }
+      if (!zoom.hidden || e.target === $("seek")) return;
+      if (e.key === "ArrowRight" || e.key === "PageDown") next();
+      else if (e.key === "ArrowLeft" || e.key === "PageUp") prev();
+      else if (e.key === "Home") goTo(1);
+      else if (e.key === "End") goTo(total);
+      else return;
+      e.preventDefault();
+    });
   } catch (err) {
-    document.getElementById("loading").innerHTML =
-      "<div style='color:#fff'>خطأ في التحميل: " + err.message + "</div>";
+    document.body.classList.remove("opening");
+    $("loading").style.display = "flex";
+    $("loading").textContent = "The brochure could not be loaded. Please refresh the page.";
     console.error(err);
   }
 })();
