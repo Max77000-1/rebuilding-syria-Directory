@@ -68,6 +68,7 @@
     background:transparent;
     overflow:hidden;
   }
+  .page:empty { background:#f5f4f0; }
   .page img {
     width:100%; height:100%;
     display:block;
@@ -148,7 +149,9 @@ const params = new URLSearchParams(window.location.search);
 const PDF_URL = params.get("pdf") || "report.pdf";
 
 // Rendering quality — higher = sharper but heavier
-const RENDER_SCALE = 3;
+const RENDER_SCALE = 2;
+// Pages rendered before the book appears; the rest fill in afterwards
+const FIRST_PAGES = 3;
 const JPEG_QUALITY = 0.92;
 
 let pageFlip;
@@ -162,7 +165,17 @@ let pageFlip;
     const vp1 = firstPage.getViewport({ scale: 1 });
     const ratio = vp1.width / vp1.height;
 
+    // Empty placeholders first, so the book can open before every page is drawn
+    const pageEls = [];
     for (let i = 1; i <= pdf.numPages; i++) {
+      const pageEl = document.createElement("div");
+      pageEl.className = "page";
+      pagesSrc.appendChild(pageEl);
+      pageEls.push(pageEl);
+    }
+
+    const renderPage = async (i) => {
+      const pageEl = pageEls[i - 1];
       const page = await pdf.getPage(i);
       const viewport = page.getViewport({ scale: RENDER_SCALE });
       const canvas = document.createElement("canvas");
@@ -172,9 +185,6 @@ let pageFlip;
         canvasContext: canvas.getContext("2d"),
         viewport
       }).promise;
-
-      const pageEl = document.createElement("div");
-      pageEl.className = "page";
 
       const img = document.createElement("img");
       img.src = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
@@ -206,7 +216,12 @@ let pageFlip;
         linksEl.appendChild(link);
       }
       pageEl.appendChild(linksEl);
-      pagesSrc.appendChild(pageEl);
+    };
+
+    const pending = new Set(pageEls.map((_, k) => k + 1));
+    for (let i = 1; i <= Math.min(FIRST_PAGES, pdf.numPages); i++) {
+      pending.delete(i);
+      await renderPage(i);
     }
 
     document.getElementById("loading").style.display = "none";
@@ -291,6 +306,17 @@ let pageFlip;
     };
     pageFlip.on("flip", updateCounter);
     updateCounter();
+
+    // Fill the remaining pages, always the one nearest to the reader first.
+    // A page that fails stays blank and does not stop the others.
+    while (pending.size) {
+      const here = pageFlip.getCurrentPageIndex() + 1;
+      const next = [...pending].reduce((a, b) =>
+        Math.abs(b - here) < Math.abs(a - here) ? b : a);
+      pending.delete(next);
+      try { await renderPage(next); }
+      catch (err) { console.error("page " + next, err); }
+    }
 
   } catch (err) {
     document.getElementById("loading").innerHTML =
