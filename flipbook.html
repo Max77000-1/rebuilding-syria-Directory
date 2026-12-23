@@ -116,6 +116,9 @@
     #counter { min-width:64px; }
   }
 
+  /* Inside the site on a phone, the chat bubble sits over the bottom corner */
+  body.embedded.single .controls { padding-bottom:96px; }
+
   #loading {
     position:fixed; inset:0; z-index:100; pointer-events:none;
     display:flex; align-items:center; justify-content:center; color:#fff;
@@ -330,6 +333,7 @@ const $ = (id) => document.getElementById(id);
     const layout = () => {
       const one = isSingle = single.matches;
       document.body.classList.toggle("single", one);
+      document.body.classList.toggle("embedded", window.self !== window.top);
       const stage = $("stage");
       const w = stage.clientWidth - (one ? 20 : 48);
       const h = stage.clientHeight - (one ? 24 : 56);
